@@ -5,8 +5,8 @@ import "@mantine/notifications/styles.css";
 import { Providers } from "./providers";
 
 export const metadata = {
-  title: "NotePulse",
-  description: "Secure note-taking with posts and admin tools",
+  title: "Tickets",
+  description: "Live event seat booking",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
