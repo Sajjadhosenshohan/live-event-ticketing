@@ -1,17 +1,14 @@
 {
   "compilerOptions": {
-    /* Language and Environment */
-    "target": "es2016",
-    /* Modules */
+    "target": "es2022",
     "module": "commonjs",
-    "rootDir": "./src",
-    "outDir": "./dist",
-
+    "rootDir": ".",
+    "outDir": "dist",
     "esModuleInterop": true,
+    "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
-
-    /* Type Checking */
     "strict": true,
     "skipLibCheck": true
-  }
+  },
+  "include": ["src", "test"]
 }

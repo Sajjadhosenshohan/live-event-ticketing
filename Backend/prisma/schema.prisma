@@ -1,0 +1,195 @@
+// All money is integer poisha (1 BDT = 100 poisha). All times are timestamptz.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  ORGANIZER
+}
+
+enum BookingStatus {
+  HELD
+  PAID
+  EXPIRED
+  REFUND_DUE
+  AMOUNT_MISMATCH
+  CANCELLED
+}
+
+enum PromoKind {
+  SEAT
+  BOOKING
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         Role      @default(CUSTOMER)
+  events       Event[]
+  bookings     Booking[]
+}
+
+model Event {
+  id          Int          @id @default(autoincrement())
+  organizerId Int
+  organizer   User         @relation(fields: [organizerId], references: [id])
+  name        String       @unique
+  startsAt    DateTime     @db.Timestamptz
+  holdMinutes Int
+  maxSeats    Int
+  feeBp       Int
+  feeMin      Int
+  feeMax      Int
+  vatBp       Int
+  // Bumped in the same transaction as every seat change; clients use it to detect missed messages
+  seq         Int          @default(0)
+  sections    Section[]
+  rows        SeatRow[]
+  promotions  Promotion[]
+  refundTiers RefundTier[]
+  bookings    Booking[]
+}
+
+model Section {
+  id      Int       @id @default(autoincrement())
+  eventId Int
+  event   Event     @relation(fields: [eventId], references: [id])
+  name    String
+  price   Int
+  sort    Int
+  rows    SeatRow[]
+
+  @@unique([eventId, name])
+}
+
+model SeatRow {
+  id        Int     @id @default(autoincrement())
+  eventId   Int
+  event     Event   @relation(fields: [eventId], references: [id])
+  sectionId Int
+  section   Section @relation(fields: [sectionId], references: [id])
+  label     String
+  sort      Int
+  seats     Seat[]
+
+  @@unique([eventId, label])
+}
+
+model Seat {
+  id           Int           @id @default(autoincrement())
+  rowId        Int
+  row          SeatRow       @relation(fields: [rowId], references: [id])
+  number       Int
+  label        String
+  bookingSeats BookingSeat[]
+
+  @@unique([rowId, number])
+}
+
+model Promotion {
+  id          Int       @id @default(autoincrement())
+  eventId     Int
+  event       Event     @relation(fields: [eventId], references: [id])
+  code        String
+  kind        PromoKind
+  percentBp   Int
+  sectionIds  Int[]
+  minSeats    Int       @default(0)
+  minSubtotal Int       @default(0)
+  cap         Int?
+  endsAt      DateTime? @db.Timestamptz
+  coupon      String?
+  // Lower wins a tie between booking discounts
+  priority    Int       @default(0)
+}
+
+model RefundTier {
+  id        Int   @id @default(autoincrement())
+  eventId   Int
+  event     Event @relation(fields: [eventId], references: [id])
+  minHours  Int
+  percentBp Int
+}
+
+model Booking {
+  id             Int           @id @default(autoincrement())
+  eventId        Int
+  event          Event         @relation(fields: [eventId], references: [id])
+  userId         Int
+  user           User          @relation(fields: [userId], references: [id])
+  status         BookingStatus @default(HELD)
+  idempotencyKey String
+  heldAt         DateTime      @db.Timestamptz
+  expiresAt      DateTime      @db.Timestamptz
+  coupon         String?
+  gross          Int
+  earlyBird      Int
+  subtotal       Int
+  discount       Int
+  discountCode   String?
+  serviceFee     Int
+  vat            Int
+  payable        Int
+  paymentRef     String        @unique
+  paidAt         DateTime?     @db.Timestamptz
+  // Why a booking was not confirmed, shown to the organizer
+  problem        String?
+  seats          BookingSeat[]
+
+  @@unique([userId, idempotencyKey])
+  @@index([eventId, id])
+  @@index([status, expiresAt])
+}
+
+// A seat is taken while an active row exists for it. The migration adds
+// UNIQUE (eventId, seatId) WHERE active, so two active rows for one seat cannot exist.
+model BookingSeat {
+  id          Int       @id @default(autoincrement())
+  bookingId   Int
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  eventId     Int
+  // Copied from the seat's row so reports need no join (PERFORMANCE.md)
+  sectionId   Int
+  seatId      Int
+  seat        Seat      @relation(fields: [seatId], references: [id])
+  price       Int
+  earlyBird   Int
+  net         Int
+  active      Boolean   @default(true)
+  cancelledAt DateTime? @db.Timestamptz
+  refund      Int       @default(0)
+  ticket      Ticket?
+
+  @@index([bookingId])
+  @@index([seatId])
+}
+
+model Ticket {
+  id            Int         @id @default(autoincrement())
+  bookingSeatId Int         @unique
+  bookingSeat   BookingSeat @relation(fields: [bookingSeatId], references: [id])
+  code          String      @unique
+  createdAt     DateTime    @default(now()) @db.Timestamptz
+}
+
+// Every verified webhook delivery is kept. Rows are never updated except for the outcome.
+model WebhookEvent {
+  id         Int      @id @default(autoincrement())
+  eventId    String
+  type       String
+  paymentRef String
+  amount     Int
+  rawBody    String
+  receivedAt DateTime @db.Timestamptz
+  outcome    String   @default("pending")
+
+  @@index([paymentRef])
+}
