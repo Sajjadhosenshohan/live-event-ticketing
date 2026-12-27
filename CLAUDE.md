@@ -1,23 +1,27 @@
-# NotePulse
+# Live Event Ticketing (DevsStream assessment)
 
-Note-taking app: private notes, public posts, and an admin area. Two separate npm projects in one repository.
+Seat holds, pricing, fake payments, live seat map, organizer reports. Two npm projects in one repository. Overview, schema and decisions: [README.md](README.md), [DECISIONS.md](DECISIONS.md).
 
-- `Backend/`: Express + TypeScript + MongoDB API on :5000. Rules in [Backend/CLAUDE.md](Backend/CLAUDE.md).
+- `Backend/`: Express + TypeScript + Prisma + PostgreSQL + Redis, API on :5000 and a worker. Rules in [Backend/CLAUDE.md](Backend/CLAUDE.md).
 - `Frontend/`: Next.js + Mantine web app on :3000. Rules in [Frontend/CLAUDE.md](Frontend/CLAUDE.md).
 
-Read the CLAUDE.md of the side you are changing. For a change that touches both, do the backend first, then `Frontend/lib/types.ts`, then the screen.
+For a change that touches both, do the backend first, then `Frontend/lib/types.ts`, then the screen.
 
 ## Run
 
-`bash dev.sh` starts both with Node 22. The system Node is 18, which is too old for either app, so run `nvm use 22` before calling npm directly.
+`docker compose up --build` starts everything. For development: `docker compose up -d db redis`, then `npm run dev` and `npm run worker` in `Backend/`, `npm run dev` in `Frontend/`. The system Node is 18; run `nvm use 22` first. Docker needs `sudo` on this machine.
 
 ## How the two sides link
 
-The browser calls `/api/v1/*` on :3000. `Frontend/next.config.ts` forwards it to `BACKEND_URL`. Every response is `{ success, message, meta, result }`.
+The browser calls `/api/v1/*` on :3000; `Frontend/next.config.ts` forwards it to `BACKEND_URL`. The WebSocket goes straight to the API (`NEXT_PUBLIC_WS_URL`). Every response is `{ success, message, meta, result }`; errors add `details`.
 
 ## Before finishing
 
-Run `npm run typecheck` in each app you changed.
+Run `npm run typecheck` in each app you changed, and `npm test` in `Backend/` (needs db and redis up).
+
+## Commits
+
+Small local commits with short plain messages, no co-author line. Do not push.
 
 ## graphify
 
