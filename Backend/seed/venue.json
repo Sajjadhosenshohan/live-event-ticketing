@@ -1,0 +1,33 @@
+{
+  "users": [
+    { "email": "organizer@test.com", "name": "Test Organizer", "password": "organizer123", "role": "ORGANIZER" },
+    { "email": "customer@test.com", "name": "Test Customer", "password": "customer123", "role": "CUSTOMER" },
+    { "email": "customer2@test.com", "name": "Second Customer", "password": "customer123", "role": "CUSTOMER" }
+  ],
+  "event": {
+    "name": "Dhaka Winter Concert",
+    "organizer": "organizer@test.com",
+    "startsAt": "2027-01-15T19:00:00+06:00",
+    "holdMinutes": 8,
+    "maxSeats": 6,
+    "feeBp": 250,
+    "feeMin": 4000,
+    "feeMax": 15000,
+    "vatBp": 500,
+    "sections": [
+      { "name": "VIP", "price": 350000, "rows": ["A", "B"], "seatsPerRow": 10 },
+      { "name": "GOLD", "price": 225000, "rows": ["C", "D", "E", "F"], "seatsPerRow": 12 },
+      { "name": "SILVER", "price": 127500, "rows": ["G", "H", "J", "K", "L", "M"], "seatsPerRow": 15 }
+    ],
+    "promotions": [
+      { "code": "EARLY_BIRD", "kind": "SEAT", "percentBp": 1200, "sections": ["GOLD", "SILVER"], "endsAt": "2027-01-01T00:00:00+06:00" },
+      { "code": "GROUP", "kind": "BOOKING", "percentBp": 800, "minSeats": 4, "priority": 1 },
+      { "code": "STAGE15", "kind": "BOOKING", "percentBp": 1500, "coupon": "STAGE15", "minSubtotal": 500000, "cap": 60000, "endsAt": "2027-01-10T00:00:00+06:00", "priority": 2 }
+    ],
+    "refundTiers": [
+      { "minHours": 72, "percentBp": 9000 },
+      { "minHours": 24, "percentBp": 5000 },
+      { "minHours": 0, "percentBp": 0 }
+    ]
+  }
+}
