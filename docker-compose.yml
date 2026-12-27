@@ -1,0 +1,56 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tickets
+      POSTGRES_PASSWORD: tickets
+      POSTGRES_DB: tickets
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tickets"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+
+  api:
+    build: ./Backend
+    env_file: ./Backend/.env.example
+    environment:
+      DATABASE_URL: postgresql://tickets:tickets@db:5432/tickets?connection_limit=20
+      REDIS_URL: redis://redis:6379
+      # Local development values; set real ones in your shell or a .env next to this file
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-change-me-0123456789}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_fullstack_test}
+    # Apply migrations and load the seed venue, then start the API
+    command: sh -c "npx prisma migrate deploy && node dist/scripts/seed.js && node dist/server.js"
+    ports: ["5000:5000"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+
+  worker:
+    build: ./Backend
+    env_file: ./Backend/.env.example
+    environment:
+      DATABASE_URL: postgresql://tickets:tickets@db:5432/tickets?connection_limit=5
+      REDIS_URL: redis://redis:6379
+      # Local development values; set real ones in your shell or a .env next to this file
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-jwt-secret-change-me-0123456789}
+      WEBHOOK_SECRET: ${WEBHOOK_SECRET:-whsec_fullstack_test}
+      API_URL: http://api:5000
+    command: node dist/worker.js
+    depends_on: [api]
+
+  web:
+    build: ./Frontend
+    environment:
+      BACKEND_URL: http://api:5000
+    ports: ["3000:3000"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
