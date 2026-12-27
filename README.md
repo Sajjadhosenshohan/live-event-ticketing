@@ -1,237 +1,147 @@
-# NotePulse
+# Live Event Ticketing Platform
 
-A secure note-taking platform. Users keep private notes and publish public posts. Admins manage users, see every note, and view users grouped by interest.
+Seat holds, pricing, a fake payment gateway, a live seat map and organizer reports, built for the DevsStream full stack assessment.
 
-- **Backend:** Node.js, Express 4, TypeScript, MongoDB with Mongoose, JWT, bcrypt, Zod
-- **Frontend:** Next.js 16, React 19, TypeScript, Mantine UI, Axios
+- **Backend** (`Backend/`): Node.js 22, Express 4, TypeScript (strict), Prisma 6, PostgreSQL 16, Redis 7 (BullMQ jobs, Socket.IO adapter), Zod.
+- **Frontend** (`Frontend/`): Next.js 16, React 19, TypeScript (strict), Mantine 9, Socket.IO client.
 
-Backend details (endpoints, indexes, aggregation pipelines, security, scaling): [Backend/README.md](Backend/README.md)
-Frontend details (screens, structure, configuration): [Frontend/README.md](Frontend/README.md)
+> **AI use:** This project was built with help from an AI coding assistant (Claude), with the company's permission, given on the condition that I can explain every line.
 
-## Contents
+## Run it
 
-1. [Project structure](#project-structure)
-2. [System design](#system-design)
-3. [Database design](#database-design)
-4. [Roles and permissions](#roles-and-permissions)
-5. [Run locally](#run-locally)
-6. [Environment variables](#environment-variables)
-7. [Testing](#testing)
-8. [Troubleshooting](#troubleshooting)
-
-## Project structure
-
-```
-NotePulse/
-  dev.sh       starts both apps
-  CLAUDE.md    project guide for Claude Code (one more in each app)
-  Backend/     REST API: modules, middleware, models, aggregations
-    .env.example
-    postman.json
-  Frontend/    Web app: pages, screens, API client
-    .env.example
+```bash
+docker compose up --build
 ```
 
-## System design
+This starts PostgreSQL, Redis, the API (:5000), the worker and the web app (http://localhost:3000). The API applies the migrations and loads the seed venue (`Backend/seed/venue.json`) on start.
 
-The browser only talks to the Next.js server. Next.js forwards `/api/v1/*` to the backend, so the browser never makes a cross-origin call and the backend needs no CORS setup for the web app.
+| Role | Email | Password |
+| --- | --- | --- |
+| Customer | customer@test.com | customer123 |
+| Customer | customer2@test.com | customer123 |
+| Organizer | organizer@test.com | organizer123 |
+
+Large report data (200,000 paid bookings on "Large Test Event"):
+
+```bash
+docker compose exec api node dist/scripts/bigdata.js
+```
+
+### Tests
+
+The tests run against a real PostgreSQL and Redis (database `tickets_test`, created automatically):
+
+```bash
+docker compose up -d db redis
+cd Backend && npm install && npm test
+```
+
+| File | Covers |
+| --- | --- |
+| `test/pricing.test.ts` | TC-08 to TC-13 (exact amounts) |
+| `test/holds.test.ts` | TC-01 to TC-07, TC-14, TC-15. TC-05 sends 50 parallel holds; TC-06 and TC-07 repeat 20 times |
+| `test/payments.test.ts` | TC-16 to TC-19, the Appendix C signature, amount mismatch, late payment with free seats |
+| `test/access.test.ts` | TC-20 over HTTP, other organizer's event, Idempotency-Key required |
+| `test/reports.test.ts` | TC-22 query count for 10 and 100 rows; days with no sales |
+
+TC-21 (two browsers, one offline) was checked by hand; see [What is unfinished](#what-is-unfinished).
+
+### Local development without Docker for the apps
+
+```bash
+docker compose up -d db redis
+cd Backend && cp .env.example .env   # fill JWT_SECRET and WEBHOOK_SECRET
+npm install && npm run migrate && npm run seed
+npm run dev        # API on :5000
+npm run worker     # in a second terminal
+cd ../Frontend && npm install && npm run dev   # :3000
+```
+
+## Architecture
 
 ```mermaid
 flowchart LR
-  subgraph Browser
-    UI[Mantine screens<br/>notes, posts, admin]
-    TOK[(localStorage<br/>JWT)]
-  end
-  subgraph Next["Frontend server (Next.js)"]
-    RW[/rewrite /api/v1/*/]
-  end
-  subgraph API["Backend (Express monolith)"]
-    MW[Helmet, CORS, rate limit,<br/>JWT check, Zod validation]
-    SVC[Services]
-  end
-  DB[(MongoDB)]
-
-  UI -- "fetch /api/v1 (Axios)" --> RW
-  TOK -. "Bearer token" .-> UI
-  RW -- "BACKEND_URL" --> MW
-  MW --> SVC --> DB
+  B[Browser] -- REST /api/v1 --> W[Next.js :3000]
+  W -- proxy --> A[Express API :5000]
+  B <-- WebSocket, seat changes with seq --> A
+  A -- SQL, row locks --> P[(PostgreSQL)]
+  A -- jobs, seat events --> R[(Redis)]
+  R -- jobs --> K[Worker]
+  K -- signed webhook --> A
+  K -- tickets, expiry sweep --> P
 ```
 
-### Request lifecycle
+- The browser never confirms a payment. The pay page asks the API to queue a webhook. The worker signs it (HMAC-SHA256 over `{timestamp}.{raw body}`) and posts it to `/api/v1/webhooks/payment`, retrying up to 5 times with growing delays and a fresh signature each time.
+- Every seat change bumps `Event.seq` in the same transaction and is published through Redis to the Socket.IO room `event:<id>`. Clients reload the map when they see a gap in `seq` or reconnect (D6).
+- All time rules read `clock.now()` (`Backend/src/lib/clock.ts`). Tests set it to reproduce Section 9.
+- Sections, rows, prices, hold length, seat limit, fees, promotions and refund tiers are rows in the database, loaded from `seed/venue.json`. The engine and the UI contain no section names or prices. To load another venue, run `npm run seed -- path/to/venue.json`.
 
-1. The screen calls `api.get("/notes")` (Axios, base `/api/v1`). The token from `localStorage` is added as `Authorization: Bearer`.
-2. Next.js rewrites the request to `BACKEND_URL/api/v1/notes`.
-3. The backend applies security middleware, rate limits, verifies the JWT, loads the role from MongoDB, validates input with Zod, and runs the service.
-4. The response is `{ success, message, meta, result }`. The screen shows the result, or a notification with the error message.
+### Code layout
 
-### Login and session
-
-```mermaid
-sequenceDiagram
-  participant U as User
-  participant F as Frontend
-  participant B as Backend
-  participant D as MongoDB
-  U->>F: email + password
-  F->>B: POST /api/v1/auth/login
-  B->>D: find user by email (indexed)
-  B->>B: bcrypt compare
-  B-->>F: JWT (HS256, 1 day)
-  F->>F: store token in localStorage
-  F->>B: GET /api/v1/auth/me (on page load)
-  B->>D: find user by id, read role
-  B-->>F: profile, so the right tabs show
+```
+Backend/src/
+  config.ts                  the only file that reads process.env
+  lib/                       db (transactions, row locks), redis (queue, publish), auth, http, clock
+  modules/pricing/           priceBooking(), refundFor(): pure, integer poisha
+  modules/holds/             createHold(), lonely-seat rule
+  modules/payments/          webhook, state transitions, tickets, expiry sweep, fake gateway
+  modules/bookings/          booking view, my bookings, cancel with refund
+  modules/events/            event detail, seat map snapshot
+  modules/reports/           daily revenue, sections, booking list
+  scripts/                   seed, bigdata (200k bookings), answers (ANSWERS.md)
+  server.ts, worker.ts
+Frontend/app/                events/[id] seat map · bookings/[id] checkout or my booking · bookings · organizer
 ```
 
-## Database design
+## Database schema
 
-```mermaid
-erDiagram
-  USER ||--o{ NOTE : owns
-  USER ||--o{ POST : writes
+Money is integer poisha (1 BDT = 100 poisha). Times are `timestamptz`. Full schema: `Backend/prisma/schema.prisma`; raw indexes in `Backend/prisma/migrations/`.
 
-  USER {
-    ObjectId _id PK
-    string name
-    string email "unique"
-    string password "bcrypt hash"
-    string role "user or admin"
-    string[] interests "fixed list"
-  }
-  NOTE {
-    ObjectId _id PK
-    ObjectId owner FK
-    string title
-    string content
-  }
-  POST {
-    ObjectId _id PK
-    ObjectId user FK
-    string title
-    string body
-  }
-```
+| Table | Purpose | Constraints and indexes |
+| --- | --- | --- |
+| `User` | customers and organizers | unique `email`; trigram GIN on `email` (booking search) |
+| `Event` | start time, hold minutes, seat limit, fee and VAT rates, `seq` | unique `name` |
+| `Section` | name and price per event | unique (`eventId`, `name`) |
+| `SeatRow` | a row; the unit that hold transactions lock | unique (`eventId`, `label`) |
+| `Seat` | seat number and label, e.g. `C-7` | unique (`rowId`, `number`) |
+| `Promotion` | early bird, group, coupon: percent, sections, min seats, min subtotal, cap, end time, priority | — |
+| `RefundTier` | minimum hours before the event, refund percent | — |
+| `Booking` | holder, status, prices fixed at hold time, payment ref | unique (`userId`, `idempotencyKey`); unique `paymentRef`; (`eventId`, `id`) for keyset pages; (`status`, `expiresAt`) for the sweep; (`eventId`, `status`); partial (`eventId`, `paidAt`) INCLUDE (`payable`) WHERE paid |
+| `BookingSeat` | one seat of a booking: price, early bird, net, refund, `active` | **partial unique (`eventId`, `seatId`) WHERE `active`**, so no seat can have two live bookings; partial (`eventId`, `sectionId`) WHERE `active`; partial (`eventId`, `cancelledAt`) INCLUDE (`sectionId`, `refund`) |
+| `Ticket` | one per booking seat | unique `bookingSeatId`, unique `code` |
+| `WebhookEvent` | every verified delivery, raw body, outcome; never deleted | index on `paymentRef` |
 
-| Collection | Indexes                                                               | Used by                                  |
-| ---------- | --------------------------------------------------------------------- | ---------------------------------------- |
-| `users`    | `{ email: 1 }` unique, `{ createdAt: -1 }`                            | login, admin user list                   |
-| `notes`    | `{ owner: 1, createdAt: -1 }`, `{ createdAt: -1 }`                    | my notes, admin all notes                |
-| `posts`    | `{ user: 1, createdAt: -1 }`, `{ createdAt: -1 }`                     | a user's posts, public feed              |
+## Sign-in: JWT in localStorage
 
-Each index is declared with `schema.index()` in its model. Aggregations: users grouped by interest (`$unwind`, `$group`, `$facet`), and a user's posts via `$lookup`. Details are in the [Backend README](Backend/README.md#indexes).
+The API issues an HS256 JWT on login. The browser keeps it in `localStorage` and sends it as `Authorization: Bearer` on REST calls and in the Socket.IO handshake (`auth.token`). The API reads the user's role from the database on every request, so a changed role applies at once. I chose a bearer token because the WebSocket goes straight to the API on another port, where a cookie set through the Next.js proxy is awkward to share, and one token works for both channels. The cost is that a script injected into the page could read it; a production version would use a short-lived token plus an httpOnly refresh cookie.
 
-## Roles and permissions
+## Access control
 
-| Capability                                   | user | admin |
-| -------------------------------------------- | :--: | :---: |
-| Register, log in, view own profile           |  ✓   |   ✓   |
-| Create, list, view, update, delete own notes |  ✓   |   ✓   |
-| Create posts, read the public feed           |  ✓   |   ✓   |
-| View any note, list all notes                |      |   ✓   |
-| List, create, update, delete users           |      |   ✓   |
-| View users grouped by interest               |      |   ✓   |
+- Customers see only their own bookings; anyone else's answers 404. The event organizer can also open a booking.
+- Report endpoints need the organizer role (a customer gets 403) and return 404 for another organizer's event.
+- The WebSocket handshake rejects connections without a valid token, and `join` checks the event exists.
+- Holds are limited per account in Redis (`HOLDS_PER_MINUTE`, default 10).
+- Secrets come from the environment. `Backend/.env.example` lists the names. `docker-compose.yml` has local development defaults only.
 
-New accounts are always `user`. The role cannot be set at registration. An admin cannot change their own role or delete their own account.
+## Trade-offs
 
-## Run locally
+- **Row locks plus a constraint** (D1) instead of SERIALIZABLE: holds on the same row wait for each other, which is fine for 6-seat bookings; different rows still run in parallel.
+- **`Event.seq` is one hot row** per event. It gives clients a strict order for free, but it serialises seat changes across the whole event (D7 has the fix).
+- **The fake gateway lives in the API and worker**, not a separate service, to keep the setup small.
+- **Payment failure keeps the hold**, so the customer can try again until the timer ends.
+- **Prices are fixed at hold time** and stored on the booking, so later promotion changes never change what an existing hold costs.
 
-### 1. Prerequisites
+## What is unfinished
 
-- Node.js **20.19 or newer** (the backend uses Mongoose 9)
-- MongoDB 6 or newer: a local server, or a free MongoDB Atlas cluster
+- TC-21 is verified by hand (two tabs, one change, the other updated with no reload), not by an automated browser test. The offline-and-reconnect path reloads on `connect`, but I did not test it under a real 30-second network cut.
+- No end-to-end browser tests; WCAG AA contrast was checked by eye, not with an audit tool.
+- Bonus items not done: GitHub Actions, live demo, waiting list.
+- `REFUND_DUE` bookings are listed for the organizer, but there is no button to mark the refund as paid.
 
-### 2. Start MongoDB
+## Hours spent
 
-Local option:
+*(fill in)*
 
-```bash
-mongod --dbpath ./data            # or start the MongoDB service
-```
+## Other documents
 
-Atlas option: copy the connection string into `MONGO_URI` in the next step.
-
-### 3. Start the backend
-
-```bash
-cd Backend
-npm install
-cp .env.example .env              # Windows: copy .env.example .env
-```
-
-Open `Backend/.env` and set:
-
-- `MONGO_URI`, for example `mongodb://127.0.0.1:27017/notepulse`
-- `JWT_SECRET`, at least 32 characters. Generate one:
-  `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`
-- `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` for the first admin
-
-```bash
-npm run dev                       # http://localhost:5000
-```
-
-You should see `MongoDB connected` and `Super admin created successfully` on the first start.
-
-### 4. Start the frontend
-
-In a second terminal:
-
-```bash
-cd Frontend
-npm install
-cp .env.example .env
-npm run dev                       # http://localhost:3000
-```
-
-`BACKEND_URL` in `Frontend/.env` must point to the backend (default `http://localhost:5000`).
-
-After the first setup, `bash dev.sh` from the root starts both apps together with Node 22.
-
-### 5. Try it
-
-1. Open http://localhost:3000.
-2. Log in with the `SUPER_ADMIN_*` account. You get the **Admin** tab.
-3. Or click **Register**, pick some interests, and create notes and posts as a normal user.
-
-### Commands
-
-| Where    | Command           | What it does                      |
-| -------- | ----------------- | --------------------------------- |
-| Backend  | `npm run dev`     | Start with auto restart           |
-| Backend  | `npm run typecheck` | Type-check without building     |
-| Backend  | `npm run build`   | Compile to `dist/`                |
-| Backend  | `npm start`       | Run the compiled server           |
-| Frontend | `npm run dev`     | Start the dev server              |
-| Frontend | `npm run build`   | Production build                  |
-| Frontend | `npm start`       | Serve the production build        |
-| Frontend | `npm run typecheck` | Type-check the frontend         |
-
-## Environment variables
-
-Each app has its own `.env.example`. Copy it to `.env` and keep real values out of git (`.env` is ignored).
-
-| App      | Variable             | Example                               | Purpose                                 |
-| -------- | -------------------- | ------------------------------------- | --------------------------------------- |
-| Backend  | `MONGO_URI`          | `mongodb://127.0.0.1:27017/notepulse` | Database connection                     |
-| Backend  | `JWT_SECRET`         | 48 random hex characters              | Signs tokens (at least 32 characters)   |
-| Backend  | `CORS_ORIGINS`       | `http://localhost:3000`               | Allowed browser origins                 |
-| Backend  | `SUPER_ADMIN_*`      | `admin@example.com`                   | First admin, created when none exists   |
-| Frontend | `BACKEND_URL`        | `http://localhost:5000`               | Where `/api/v1` requests are forwarded  |
-
-All backend settings, including rate limits and the connection pool, are listed in [Backend/README.md](Backend/README.md#environment-variables).
-
-## Testing
-
-- **API:** import `Backend/postman.json` into Postman. Set `adminPassword` to your `SUPER_ADMIN_PASSWORD`, then run the folders in order.
-- **Type safety:** `npm run typecheck` in each app.
-
-## Troubleshooting
-
-| Symptom                                           | Fix                                                                 |
-| ------------------------------------------------- | ------------------------------------------------------------------- |
-| `Missing required environment variables`          | Create `Backend/.env` from `.env.example`                           |
-| `JWT_SECRET must be at least 32 characters`       | Use a longer secret                                                 |
-| `connect ECONNREFUSED 127.0.0.1:27017`            | MongoDB is not running, or `MONGO_URI` is wrong                     |
-| `Node.js … Mongoose requires`                     | Upgrade Node.js to 20.19 or newer                                   |
-| Frontend shows network errors                     | Start the backend, and check `BACKEND_URL` in `Frontend/.env`       |
-| Admin login fails                                 | Check `SUPER_ADMIN_*`; the admin is created only if no admin exists |
-| `EADDRINUSE`                                      | Port 5000 or 3000 is in use. Stop the other process or change `PORT` |
+[DECISIONS.md](DECISIONS.md) · [ANSWERS.md](ANSWERS.md) · [PERFORMANCE.md](PERFORMANCE.md) · [REVIEW.md](REVIEW.md) · seat map screenshots in [docs/](docs/)
