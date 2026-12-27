@@ -1,35 +1,31 @@
-import { Server } from "http";
-import mongoose from "mongoose";
+import { createAdapter } from "@socket.io/redis-adapter";
+import { createServer } from "http";
+import { Server } from "socket.io";
 import app from "./app";
 import config from "./config";
-import { connectDB, seedSuperAdmin } from "./app/DB";
+import { userFromToken } from "./lib/auth";
+import { prisma } from "./lib/db";
+import { redis } from "./lib/redis";
 
-async function main() {
-  await connectDB();
-  await seedSuperAdmin();
+const server = createServer(app);
+const io = new Server(server, { cors: { origin: config.corsOrigins } });
+io.adapter(createAdapter(redis, redis.duplicate()));
 
-  const server: Server = app.listen(config.port, () => {
-    console.log(`🚀 Server is running on port ${config.port}`);
-  });
-
-  const shutdown = (signal: string) => {
-    console.log(`${signal} received, shutting down`);
-    server.close(async () => {
-      await mongoose.connection.close();
-      process.exit(0);
-    });
-  };
-
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
-
-  process.on("unhandledRejection", (error) => {
-    console.error(error);
-    server.close(() => process.exit(1));
-  });
-}
-
-main().catch((error) => {
-  console.error("Failed to start server:", error);
-  process.exit(1);
+// WebSocket permission check: a valid token is needed to connect; rooms only for real events
+io.use(async (socket, next) => {
+  try {
+    socket.data.user = await userFromToken(socket.handshake.auth?.token);
+    next();
+  } catch {
+    next(new Error("unauthorized"));
+  }
 });
+io.on("connection", (socket) => {
+  socket.on("join", async (eventId: number, ack?: (ok: boolean) => void) => {
+    const exists = Number.isInteger(eventId) && (await prisma.event.count({ where: { id: eventId } })) > 0;
+    if (exists) socket.join(`event:${eventId}`);
+    ack?.(exists);
+  });
+});
+
+server.listen(config.port, () => console.log(`API on :${config.port}`));

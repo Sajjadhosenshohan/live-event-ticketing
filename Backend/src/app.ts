@@ -1,56 +1,24 @@
 import cors from "cors";
-import express, { Application, NextFunction, Request, Response } from "express";
-import helmet from "helmet";
-import httpStatus from "http-status";
+import express from "express";
 import config from "./config";
-import router from "./app/routes";
-import GlobalErrorHandler from "./app/middlewares/globalErrorHandler";
-import rateLimiter from "./app/middlewares/rateLimiter";
-import { connectDB } from "./app/DB";
+import { errorHandler } from "./lib/http";
+import { authRoutes } from "./modules/auth/auth.routes";
+import { bookingRoutes } from "./modules/bookings/bookings.routes";
+import { eventRoutes } from "./modules/events/events.routes";
+import { paymentRoutes } from "./modules/payments/payments.routes";
+import { reportRoutes } from "./modules/reports/reports.routes";
 
-const app: Application = express();
-
-app.set("trust proxy", config.trust_proxy);
-
-app.use(helmet());
-app.use(
-  cors({
-    origin: config.cors_origins.length > 0 ? config.cors_origins : false,
-  })
-);
-app.use(express.json({ limit: "10kb" }));
-app.use(express.urlencoded({ extended: true, limit: "10kb" }));
-
-app.get("/health", (_req: Request, res: Response) => {
-  res.status(httpStatus.OK).json({ success: true, message: "API is running" });
-});
-
-// Global per-IP limit for the whole API. Auth routes add a stricter limit on top.
-app.use(
-  "/api",
-  rateLimiter(config.rate_limit.api_window_minutes, config.rate_limit.api_max_requests)
-);
-
-// Opens the database on first use. Serverless hosts may run this app without server.ts.
-app.use("/api", async (_req: Request, _res: Response, next: NextFunction) => {
-  try {
-    await connectDB();
-    next();
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.use("/api/v1", router);
-
-app.use((req: Request, res: Response) => {
-  res.status(httpStatus.NOT_FOUND).json({
-    success: false,
-    message: "API NOT FOUND!",
-    errorMessages: [{ path: req.originalUrl, message: "Your requested path is not found" }],
-  });
-});
-
-app.use(GlobalErrorHandler);
+const app = express();
+app.use(cors({ origin: config.corsOrigins }));
+app.get("/health", (_req, res) => res.json({ ok: true }));
+// Before express.json, so the webhook route gets the raw body
+app.use("/api/v1", paymentRoutes);
+app.use(express.json({ limit: "20kb" }));
+app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1/events", eventRoutes);
+app.use("/api/v1/bookings", bookingRoutes);
+app.use("/api/v1/reports", reportRoutes);
+app.use((_req, res) => res.status(404).json({ success: false, message: "Not found", meta: null, result: null }));
+app.use(errorHandler);
 
 export default app;
