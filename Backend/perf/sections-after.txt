@@ -1,0 +1,99 @@
+Sort  (cost=10197.65..10197.66 rows=4 width=33) (actual time=64.698..66.258 rows=4 loops=1)
+  Sort Key: sec.sort
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=1759
+  ->  Hash Left Join  (cost=6149.67..10197.61 rows=4 width=33) (actual time=64.661..66.241 rows=4 loops=1)
+        Hash Cond: (sec.id = refunds."sectionId")
+        Buffers: shared hit=1759
+        ->  Merge Left Join  (cost=5860.39..9908.23 rows=4 width=25) (actual time=63.564..65.138 rows=4 loops=1)
+              Merge Cond: (sec.id = bs."sectionId")
+              Buffers: shared hit=1713
+              ->  Merge Left Join  (cost=5841.56..9889.35 rows=4 width=21) (actual time=63.467..65.038 rows=4 loops=1)
+                    Merge Cond: (sec.id = "BookingSeat"."sectionId")
+                    Buffers: shared hit=1706
+                    ->  Merge Join  (cost=4841.12..4842.19 rows=4 width=17) (actual time=43.992..44.099 rows=4 loops=1)
+                          Merge Cond: (sec.id = r."sectionId")
+                          Buffers: shared hit=1533
+                          ->  Sort  (cost=1.13..1.14 rows=4 width=13) (actual time=0.030..0.032 rows=4 loops=1)
+                                Sort Key: sec.id
+                                Sort Method: quicksort  Memory: 25kB
+                                Buffers: shared hit=1
+                                ->  Seq Scan on "Section" sec  (cost=0.00..1.09 rows=4 width=13) (actual time=0.012..0.013 rows=4 loops=1)
+                                      Filter: ("eventId" = 2)
+                                      Rows Removed by Filter: 3
+                                      Buffers: shared hit=1
+                          ->  Finalize GroupAggregate  (cost=4839.99..4840.92 rows=7 width=8) (actual time=43.958..44.062 rows=4 loops=1)
+                                Group Key: r."sectionId"
+                                Buffers: shared hit=1532
+                                ->  Gather Merge  (cost=4839.99..4840.80 rows=7 width=12) (actual time=43.952..44.053 rows=8 loops=1)
+                                      Workers Planned: 1
+                                      Workers Launched: 1
+                                      Buffers: shared hit=1532
+                                      ->  Sort  (cost=3839.98..3840.00 rows=7 width=12) (actual time=40.012..40.015 rows=4 loops=2)
+                                            Sort Key: r."sectionId"
+                                            Sort Method: quicksort  Memory: 25kB
+                                            Buffers: shared hit=1532
+                                            Worker 0:  Sort Method: quicksort  Memory: 25kB
+                                            ->  Partial HashAggregate  (cost=3839.81..3839.88 rows=7 width=12) (actual time=39.975..39.978 rows=4 loops=2)
+                                                  Group Key: r."sectionId"
+                                                  Batches: 1  Memory Usage: 24kB
+                                                  Buffers: shared hit=1525
+                                                  Worker 0:  Batches: 1  Memory Usage: 24kB
+                                                  ->  Hash Join  (cost=72.15..3195.80 rows=128802 width=4) (actual time=0.682..27.147 rows=110000 loops=2)
+                                                        Hash Cond: (s."rowId" = r.id)
+                                                        Buffers: shared hit=1525
+                                                        ->  Parallel Seq Scan on "Seat" s  (cost=0.00..2783.05 rows=129505 width=4) (actual time=0.006..8.004 rows=110079 loops=2)
+                                                              Buffers: shared hit=1488
+                                                        ->  Hash  (cost=44.65..44.65 rows=2200 width=8) (actual time=0.614..0.615 rows=2200 loops=2)
+                                                              Buckets: 4096  Batches: 1  Memory Usage: 118kB
+                                                              Buffers: shared hit=34
+                                                              ->  Seq Scan on "SeatRow" r  (cost=0.00..44.65 rows=2200 width=8) (actual time=0.016..0.277 rows=2200 loops=2)
+                                                                    Filter: ("eventId" = 2)
+                                                                    Rows Removed by Filter: 12
+                                                                    Buffers: shared hit=34
+                    ->  Finalize GroupAggregate  (cost=1000.44..5047.07 rows=4 width=8) (actual time=19.472..20.934 rows=4 loops=1)
+                          Group Key: "BookingSeat"."sectionId"
+                          Buffers: shared hit=173
+                          ->  Gather Merge  (cost=1000.44..5046.98 rows=8 width=12) (actual time=19.337..20.924 rows=9 loops=1)
+                                Workers Planned: 2
+                                Workers Launched: 2
+                                Buffers: shared hit=173
+                                ->  Partial GroupAggregate  (cost=0.42..4046.03 rows=4 width=12) (actual time=3.186..9.818 rows=3 loops=3)
+                                      Group Key: "BookingSeat"."sectionId"
+                                      Buffers: shared hit=173
+                                      ->  Parallel Index Only Scan using "BookingSeat_active_by_section" on "BookingSeat"  (cost=0.42..3637.27 rows=81745 width=4) (actual time=0.043..5.290 rows=65333 loops=3)
+                                            Index Cond: ("eventId" = 2)
+                                            Heap Fetches: 0
+                                            Buffers: shared hit=173
+              ->  GroupAggregate  (cost=18.83..18.85 rows=1 width=8) (actual time=0.095..0.097 rows=0 loops=1)
+                    Group Key: bs."sectionId"
+                    Buffers: shared hit=7
+                    ->  Sort  (cost=18.83..18.83 rows=1 width=4) (actual time=0.095..0.096 rows=0 loops=1)
+                          Sort Key: bs."sectionId"
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=7
+                          ->  Nested Loop  (cost=0.71..18.82 rows=1 width=4) (actual time=0.064..0.064 rows=0 loops=1)
+                                Buffers: shared hit=7
+                                ->  Index Scan using "Booking_event_status" on "Booking" b  (cost=0.29..10.37 rows=1 width=4) (actual time=0.063..0.063 rows=0 loops=1)
+                                      Index Cond: (("eventId" = 2) AND (status = ANY ('{HELD,AMOUNT_MISMATCH}'::"BookingStatus"[])))
+                                      Buffers: shared hit=7
+                                ->  Index Scan using "BookingSeat_bookingId_idx" on "BookingSeat" bs  (cost=0.42..8.44 rows=1 width=8) (never executed)
+                                      Index Cond: ("bookingId" = b.id)
+                                      Filter: active
+        ->  Hash  (cost=289.23..289.23 rows=4 width=12) (actual time=1.063..1.064 rows=4 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=46
+              ->  Subquery Scan on refunds  (cost=289.14..289.23 rows=4 width=12) (actual time=1.047..1.049 rows=4 loops=1)
+                    Buffers: shared hit=46
+                    ->  HashAggregate  (cost=289.14..289.19 rows=4 width=12) (actual time=1.046..1.047 rows=4 loops=1)
+                          Group Key: "BookingSeat_1"."sectionId"
+                          Batches: 1  Memory Usage: 24kB
+                          Buffers: shared hit=46
+                          ->  Index Only Scan using "BookingSeat_refunds" on "BookingSeat" "BookingSeat_1"  (cost=0.28..270.07 rows=3813 width=8) (actual time=0.021..0.557 rows=4000 loops=1)
+                                Index Cond: (("eventId" = 2) AND ("cancelledAt" >= '2026-10-31 18:00:00+00'::timestamp with time zone) AND ("cancelledAt" < '2026-12-31 18:00:00+00'::timestamp with time zone))
+                                Heap Fetches: 0
+                                Buffers: shared hit=46
+Planning:
+  Buffers: shared hit=552
+Planning Time: 5.581 ms
+Execution Time: 66.780 ms

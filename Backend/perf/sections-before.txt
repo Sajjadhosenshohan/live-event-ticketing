@@ -1,0 +1,95 @@
+Sort  (cost=21535.57..21535.58 rows=4 width=33) (actual time=261.329..271.910 rows=4 loops=1)
+  Sort Key: sec.sort
+  Sort Method: quicksort  Memory: 25kB
+  Buffers: shared hit=8251
+  ->  Merge Left Join  (cost=21533.30..21535.53 rows=4 width=33) (actual time=261.295..271.890 rows=4 loops=1)
+        Merge Cond: (sec.id = r_1."sectionId")
+        Buffers: shared hit=8251
+        ->  Merge Join  (cost=4841.12..4842.19 rows=4 width=17) (actual time=45.618..45.750 rows=4 loops=1)
+              Merge Cond: (sec.id = r."sectionId")
+              Buffers: shared hit=1533
+              ->  Sort  (cost=1.13..1.14 rows=4 width=13) (actual time=0.032..0.033 rows=4 loops=1)
+                    Sort Key: sec.id
+                    Sort Method: quicksort  Memory: 25kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on "Section" sec  (cost=0.00..1.09 rows=4 width=13) (actual time=0.014..0.015 rows=4 loops=1)
+                          Filter: ("eventId" = 2)
+                          Rows Removed by Filter: 3
+                          Buffers: shared hit=1
+              ->  Finalize GroupAggregate  (cost=4839.99..4840.92 rows=7 width=8) (actual time=45.583..45.711 rows=4 loops=1)
+                    Group Key: r."sectionId"
+                    Buffers: shared hit=1532
+                    ->  Gather Merge  (cost=4839.99..4840.80 rows=7 width=12) (actual time=45.578..45.704 rows=8 loops=1)
+                          Workers Planned: 1
+                          Workers Launched: 1
+                          Buffers: shared hit=1532
+                          ->  Sort  (cost=3839.98..3840.00 rows=7 width=12) (actual time=41.536..41.539 rows=4 loops=2)
+                                Sort Key: r."sectionId"
+                                Sort Method: quicksort  Memory: 25kB
+                                Buffers: shared hit=1532
+                                Worker 0:  Sort Method: quicksort  Memory: 25kB
+                                ->  Partial HashAggregate  (cost=3839.81..3839.88 rows=7 width=12) (actual time=41.487..41.489 rows=4 loops=2)
+                                      Group Key: r."sectionId"
+                                      Batches: 1  Memory Usage: 24kB
+                                      Buffers: shared hit=1525
+                                      Worker 0:  Batches: 1  Memory Usage: 24kB
+                                      ->  Hash Join  (cost=72.15..3195.80 rows=128802 width=4) (actual time=0.721..28.068 rows=110000 loops=2)
+                                            Hash Cond: (s."rowId" = r.id)
+                                            Buffers: shared hit=1525
+                                            ->  Parallel Seq Scan on "Seat" s  (cost=0.00..2783.05 rows=129505 width=4) (actual time=0.005..8.371 rows=110079 loops=2)
+                                                  Buffers: shared hit=1488
+                                            ->  Hash  (cost=44.65..44.65 rows=2200 width=8) (actual time=0.647..0.647 rows=2200 loops=2)
+                                                  Buckets: 4096  Batches: 1  Memory Usage: 118kB
+                                                  Buffers: shared hit=34
+                                                  ->  Seq Scan on "SeatRow" r  (cost=0.00..44.65 rows=2200 width=8) (actual time=0.017..0.308 rows=2200 loops=2)
+                                                        Filter: ("eventId" = 2)
+                                                        Rows Removed by Filter: 12
+                                                        Buffers: shared hit=34
+        ->  Finalize GroupAggregate  (cost=16692.18..16693.14 rows=7 width=16) (actual time=215.667..226.125 rows=4 loops=1)
+              Group Key: r_1."sectionId"
+              Buffers: shared hit=6718
+              ->  Gather Merge  (cost=16692.18..16692.98 rows=7 width=20) (actual time=215.661..226.117 rows=8 loops=1)
+                    Workers Planned: 1
+                    Workers Launched: 1
+                    Buffers: shared hit=6718
+                    ->  Sort  (cost=15692.17..15692.19 rows=7 width=20) (actual time=211.082..211.085 rows=4 loops=2)
+                          Sort Key: r_1."sectionId"
+                          Sort Method: quicksort  Memory: 25kB
+                          Buffers: shared hit=6718
+                          Worker 0:  Sort Method: quicksort  Memory: 25kB
+                          ->  Partial HashAggregate  (cost=15692.00..15692.07 rows=7 width=20) (actual time=211.034..211.039 rows=4 loops=2)
+                                Group Key: r_1."sectionId"
+                                Batches: 1  Memory Usage: 24kB
+                                Buffers: shared hit=6711
+                                Worker 0:  Batches: 1  Memory Usage: 24kB
+                                ->  Hash Join  (cost=9622.63..13927.30 rows=117647 width=21) (actual time=79.274..193.094 rows=100000 loops=2)
+                                      Hash Cond: (s_1."rowId" = r_1.id)
+                                      Buffers: shared hit=6711
+                                      ->  Parallel Hash Join  (cost=9555.86..13551.11 rows=117647 width=21) (actual time=78.738..172.227 rows=100000 loops=2)
+                                            Hash Cond: (bs."seatId" = s_1.id)
+                                            Buffers: shared hit=6674
+                                            ->  Parallel Hash Join  (cost=5154.00..8840.42 rows=117647 width=21) (actual time=39.127..90.183 rows=100000 loops=2)
+                                                  Hash Cond: (bs."bookingId" = b.id)
+                                                  Buffers: shared hit=5186
+                                                  ->  Parallel Seq Scan on "BookingSeat" bs  (cost=0.00..3377.59 rows=117647 width=21) (actual time=0.010..14.896 rows=100000 loops=2)
+                                                        Filter: ("eventId" = 2)
+                                                        Buffers: shared hit=1907
+                                                  ->  Parallel Hash  (cost=4112.33..4112.33 rows=83333 width=8) (actual time=38.614..38.615 rows=100000 loops=2)
+                                                        Buckets: 262144  Batches: 1  Memory Usage: 9920kB
+                                                        Buffers: shared hit=3279
+                                                        ->  Parallel Seq Scan on "Booking" b  (cost=0.00..4112.33 rows=83333 width=8) (actual time=0.014..14.078 rows=100000 loops=2)
+                                                              Buffers: shared hit=3279
+                                            ->  Parallel Hash  (cost=2783.05..2783.05 rows=129505 width=8) (actual time=38.382..38.382 rows=110079 loops=2)
+                                                  Buckets: 262144  Batches: 1  Memory Usage: 10688kB
+                                                  Buffers: shared hit=1488
+                                                  ->  Parallel Seq Scan on "Seat" s_1  (cost=0.00..2783.05 rows=129505 width=8) (actual time=0.008..10.557 rows=110079 loops=2)
+                                                        Buffers: shared hit=1488
+                                      ->  Hash  (cost=39.12..39.12 rows=2212 width=8) (actual time=0.486..0.487 rows=2212 loops=2)
+                                            Buckets: 4096  Batches: 1  Memory Usage: 119kB
+                                            Buffers: shared hit=34
+                                            ->  Seq Scan on "SeatRow" r_1  (cost=0.00..39.12 rows=2212 width=8) (actual time=0.015..0.185 rows=2212 loops=2)
+                                                  Buffers: shared hit=34
+Planning:
+  Buffers: shared hit=488
+Planning Time: 5.772 ms
+Execution Time: 272.443 ms
