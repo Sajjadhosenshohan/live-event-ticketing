@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Starts the backend (:5000) and the frontend (:3000) together. Ctrl+C stops both.
+# Starts the API (:5000), the worker and the frontend (:3000). Needs: docker compose up -d db redis. Ctrl+C stops all.
 # Usage: bash dev.sh
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -24,6 +24,7 @@ done
 
 trap 'trap - EXIT INT TERM; kill 0' EXIT INT TERM
 (cd Backend && npm run dev) &
+(cd Backend && npm run worker) &
 (cd Frontend && npm run dev) &
-# Stop both if either one exits
+# Stop all if one exits
 wait -n
