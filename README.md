@@ -5,8 +5,6 @@ Seat holds, pricing, a fake payment gateway, a live seat map and organizer repor
 - **Backend** (`Backend/`): Node.js 22, Express 4, TypeScript (strict), Prisma 6, PostgreSQL 16, Redis 7 (BullMQ jobs, Socket.IO adapter), Zod.
 - **Frontend** (`Frontend/`): Next.js 16, React 19, TypeScript (strict), Mantine 9, Socket.IO client.
 
-> **AI use:** This project was built with help from an AI coding assistant (Claude), with the company's permission, given on the condition that I can explain every line.
-
 ## Run it
 
 ```bash
