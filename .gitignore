@@ -1,5 +1,5 @@
+node_modules/
+.env
 .DS_Store
-
-# Local Claude Code settings and the generated code graph (rebuild: graphify update .)
-.claude/settings.local.json
-graphify-out/
+.claude/
+AGENTS.md

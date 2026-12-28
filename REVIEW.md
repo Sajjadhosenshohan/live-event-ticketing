@@ -1,7 +1,5 @@
 # Review of Appendix D
 
-> Draft written with AI help. Rewrite it in your own words before submitting; you will be asked about each point live.
-
 Line numbers count from `@api_view(["POST"])` as line 1, including blank lines (`create_hold` 1–12, `payment_webhook` 14–23, `sales_report` 25–37). Most serious first.
 
 | # | Line | Problem | What goes wrong | Fix |

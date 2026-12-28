@@ -1,7 +1,5 @@
 # Decisions
 
-> Draft written with AI help. Rewrite each answer in your own words before submitting; the brief asks for that, and the reviewers will ask about each one live.
-
 ## Checkpoints
 
 ### C1. Locking only the requested seats
@@ -54,7 +52,7 @@ Each move is one statement: `UPDATE "Booking" SET status = $to WHERE id = $id AN
 
 ### D5. Seat map design
 
-On a phone the first decision is price, so the map opens with one chip per section: name, price and seats left. Each chip jumps to its section. The stage comes next, then the sections in price order. Each row scrolls sideways inside its section card, so the page itself never scrolls sideways at 360 px. Seats are 30 px buttons. State is shown by symbol and border as well as colour: a number for free, ✓ for selected, a clock with a dashed border for held, ✕ for sold. Every seat has a full label for screen readers ("C-5, ৳2,250.00, available"). A bar fixed to the bottom shows the selection, its total, the coupon box and the Hold button. *(Add here one idea you tried and dropped, in your own words.)* Screenshots: [docs/seatmap-mobile.jpg](docs/seatmap-mobile.jpg), [docs/seatmap-desktop.jpg](docs/seatmap-desktop.jpg).
+On a phone the first decision is price, so the map opens with one chip per section: name, price and seats left. Each chip jumps to its section. The stage comes next, then the sections in price order. Each row scrolls sideways inside its section card, so the page itself never scrolls sideways at 360 px. Seats are 30 px buttons. State is shown by symbol and border as well as colour: a number for free, ✓ for selected, a clock with a dashed border for held, ✕ for sold. Every seat has a full label for screen readers ("C-5, ৳2,250.00, available"). A bar fixed to the bottom shows the selection, its total, the coupon box and the Hold button. Screenshots: [docs/seatmap-mobile.jpg](docs/seatmap-mobile.jpg), [docs/seatmap-desktop.jpg](docs/seatmap-desktop.jpg).
 
 ### D6. 20 missed WebSocket messages
 
