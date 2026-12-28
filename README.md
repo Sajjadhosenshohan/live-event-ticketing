@@ -143,7 +143,7 @@ I went with a bearer token mainly because the WebSocket connects straight to the
 
 ## Hours spent
 
-*(fill in)*
+About 9 hours.
 
 ## Other docs
 
